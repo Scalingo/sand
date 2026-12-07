@@ -22,7 +22,7 @@ go test -tags=integration -count=1 -v ./test/integration
   reacquiring Vagrant's machine locks.
 - Rerun `go test` without restarting the VMs.
 - Use dedicated test VMs and run only one copy of the suite at a time: the suite
-  restarts one SAND agent and temporarily stops one etcd member.
+  restarts one SAND agent and temporarily stops the etcd cluster.
 - The VMs stay running for debugging. To stop them and keep their data, run
   `vagrant halt docker-1 docker-2`.
 

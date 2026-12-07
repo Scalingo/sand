@@ -50,16 +50,31 @@ func (mr *MockEtcdWatcherMockRecorder) Close(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Close", reflect.TypeOf((*MockEtcdWatcher)(nil).Close), ctx)
 }
 
-// WatchChan mocks base method.
-func (m *MockEtcdWatcher) WatchChan(ctx context.Context) clientv3.WatchChan {
+// Snapshot mocks base method.
+func (m *MockEtcdWatcher) Snapshot(ctx context.Context) (*clientv3.GetResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "WatchChan", ctx)
+	ret := m.ctrl.Call(m, "Snapshot", ctx)
+	ret0, _ := ret[0].(*clientv3.GetResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Snapshot indicates an expected call of Snapshot.
+func (mr *MockEtcdWatcherMockRecorder) Snapshot(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Snapshot", reflect.TypeOf((*MockEtcdWatcher)(nil).Snapshot), ctx)
+}
+
+// WatchChan mocks base method.
+func (m *MockEtcdWatcher) WatchChan(ctx context.Context, revision int64) clientv3.WatchChan {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WatchChan", ctx, revision)
 	ret0, _ := ret[0].(clientv3.WatchChan)
 	return ret0
 }
 
 // WatchChan indicates an expected call of WatchChan.
-func (mr *MockEtcdWatcherMockRecorder) WatchChan(ctx any) *gomock.Call {
+func (mr *MockEtcdWatcherMockRecorder) WatchChan(ctx, revision any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WatchChan", reflect.TypeOf((*MockEtcdWatcher)(nil).WatchChan), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WatchChan", reflect.TypeOf((*MockEtcdWatcher)(nil).WatchChan), ctx, revision)
 }
