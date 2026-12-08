@@ -214,12 +214,18 @@ func (e overlayEndpoint) createVethPair(ctx context.Context, params params.Endpo
 		return nil, nil, errors.Wrapf(ctx, err, "parse target MAC address")
 	}
 
+	// Set the peer MAC in the creation request to avoid racing with udev.
+	// If the peer starts with a random MAC, udev can decide to assign a
+	// persistent one and apply it after SAND sets the intended MAC. The
+	// overlay would then send traffic to a MAC the peer no longer uses.
 	veth := &netlink.Veth{
-		LinkAttrs: netlink.LinkAttrs{Name: vethOverlayName, TxQLen: 0},
-		PeerName:  vethTargetName,
+		LinkAttrs:        netlink.LinkAttrs{Name: vethOverlayName, TxQLen: 0},
+		PeerName:         vethTargetName,
+		PeerHardwareAddr: mac,
 	}
-	if err := e.hostnlh.LinkAdd(veth); err != nil {
-		return nil, nil, errors.Wrapf(ctx, err, "error creating veth pair")
+	err = e.hostnlh.LinkAdd(veth)
+	if err != nil {
+		return nil, nil, errors.Wrap(ctx, err, "create veth pair")
 	}
 
 	vethOverlay, err := e.hostnlh.LinkByName(vethOverlayName)
@@ -235,17 +241,6 @@ func (e overlayEndpoint) createVethPair(ctx context.Context, params params.Endpo
 	vethTarget, err := e.hostnlh.LinkByName(vethTargetName)
 	if err != nil {
 		return nil, nil, errors.Wrapf(ctx, err, "get %s", vethTargetName)
-	}
-
-	// Force interface down to avoid 'device busy' error
-	err = e.hostnlh.LinkSetDown(vethTarget)
-	if err != nil {
-		return nil, nil, errors.Wrapf(ctx, err, "set down target interface %v", vethTargetName)
-	}
-
-	err = e.hostnlh.LinkSetHardwareAddr(vethTarget, mac)
-	if err != nil {
-		return nil, nil, errors.Wrapf(ctx, err, "set mac '%s' on target interface '%v'", mac, vethTargetName)
 	}
 
 	if params.MoveVeth {

@@ -1,7 +1,8 @@
 Vagrant.configure("2") do |config|
+  config.vm.box = "bento/ubuntu-24.04"
+
   config.vm.define "docker-1" do |host|
     host.vm.hostname = 'docker-1'
-    host.vm.box = "ubuntu/focal64"
 
     host.vm.provider "virtualbox" do |v|
       v.memory = 2048
@@ -14,7 +15,6 @@ Vagrant.configure("2") do |config|
 
   config.vm.define "docker-2" do |host|
     host.vm.hostname = 'docker-2'
-    host.vm.box = "ubuntu/focal64"
 
     host.vm.provider "virtualbox" do |v|
       v.memory = 2048

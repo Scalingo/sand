@@ -284,19 +284,7 @@ etcdctl --insecure-transport=true --insecure-skip-tls-verify=true --cacert ./_de
 
 ### Multi-nodes setup with vagrant
 
-Just run `vagrant up` to start two nodes with Docker installed and SAND code mounted in them.
-
-For each node:
-
-```
-vagrant ssh docker-[1-2]
-cd /opt/sand
-sudo docker compose up
-```
-
-Usage of `etcdctl`:
-
-```
-sudo docker compose exec etcd-1 etcdctl --cert /data/etcd/fixtures/client/cert.pem --key /data/etcd/fixtures/client/key.pem --endpoints https://172.17.0.1:22379,https://172.17.0.1:22381,https://172.17.0.1:22383 --insecure-transport=true --insecure-skip-tls-verify=true member list
-```
-
+Run `./test/integration/setup.sh` to boot both VMs and start the Compose stacks.
+Then run `go test -tags=integration -count=1 -v ./test/integration` on the host
+to verify etcd, both SAND agents, and cross-VM overlay traffic.
+See the [integration test guide](test/integration/README.md).
