@@ -10,6 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestLoseOneEtcdMember verifies that after stopping etcd-1, the remaining two
+// members maintain quorum and containers on a new overlay can ping across VMs.
+// Cleanup restarts etcd-1 and waits for all three members to become healthy.
+// This tests member loss, not VM loss: all three members run on docker-1.
 func TestLoseOneEtcdMember(t *testing.T) {
 	env := prepareOverlayTest(t)
 	member := env.first.runningServiceID(t, "docker-compose-vm1-etcd-cluster.yml", "etcd-1")

@@ -18,6 +18,7 @@ import (
 
 const busyboxImage = "busybox:1.37.0"
 
+// TestPingAcrossVMs verifies that containers on the same overlay can ping across VMs.
 func TestPingAcrossVMs(t *testing.T) {
 	env := prepareOverlayTest(t)
 	overlay := env.createOverlay(t, "")
@@ -26,6 +27,8 @@ func TestPingAcrossVMs(t *testing.T) {
 	requirePing(t, second, first)
 }
 
+// TestIsolateOverlays verifies that containers can ping within each overlay,
+// but not between overlays on distinct subnets, in either direction.
 func TestIsolateOverlays(t *testing.T) {
 	env := prepareOverlayTest(t)
 	overlayA := env.createOverlay(t, "10.240.11.0/24")
@@ -46,6 +49,9 @@ func TestIsolateOverlays(t *testing.T) {
 	requireBlockedPing(t, secondA, firstB)
 }
 
+// TestReplaceEndpoint verifies that after a reachable container is removed,
+// a peer can reach its replacement at a new IP without restarting either agent,
+// and the old IP no longer responds.
 func TestReplaceEndpoint(t *testing.T) {
 	env := prepareOverlayTest(t)
 	overlay := env.createOverlay(t, "10.240.13.0/24")
@@ -66,6 +72,8 @@ func TestReplaceEndpoint(t *testing.T) {
 	requireBlockedPing(t, peer, original)
 }
 
+// TestRestartOneAgent verifies that after restarting SAND on docker-2,
+// existing containers can still communicate and a new container can join.
 func TestRestartOneAgent(t *testing.T) {
 	env := prepareOverlayTest(t)
 	overlay := env.createOverlay(t, "10.240.14.0/24")
@@ -106,6 +114,8 @@ type overlayContainer struct {
 	ip netip.Addr
 }
 
+// prepareOverlayTest checks etcd quorum from docker-2 and waits for the SAND API
+// and Docker plugin on both VMs before each test.
 func prepareOverlayTest(t *testing.T) overlayTestEnv {
 	t.Helper()
 
