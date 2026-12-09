@@ -132,6 +132,19 @@ func TestListener_Add(t *testing.T) {
 	}
 }
 
-func TestListener_Remove(t *testing.T) {
+func TestListener_DeleteWithPreviousValue(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	nm := netmanagermock.NewMockNetManager(ctrl)
+	l := listener{store: storemock.NewMockStore(ctrl)}
+	network := types.Network{ID: "1"}
+	nm.EXPECT().RemoveEndpointNeigh(gomock.Any(), network, types.Endpoint{
+		ID: "1", Active: true, TargetVethIP: "10.0.0.1",
+	}).Return(nil)
 
+	err := l.handleEvent(t.Context(), &etcdv3.Event{
+		Type:   mvccpb.DELETE,
+		Kv:     &mvccpb.KeyValue{Key: []byte("/network-endpoints/1/1"), ModRevision: 50},
+		PrevKv: &mvccpb.KeyValue{Value: []byte(`{"id":"1","active":true,"target_veth_ip":"10.0.0.1"}`)},
+	}, nm, network)
+	require.NoError(t, err)
 }

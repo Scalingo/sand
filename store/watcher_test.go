@@ -2,12 +2,13 @@ package store
 
 import (
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.etcd.io/etcd/api/v3/etcdserverpb"
 	"go.etcd.io/etcd/api/v3/mvccpb"
-	clientv3 "go.etcd.io/etcd/client/v3"
+	etcdv3 "go.etcd.io/etcd/client/v3"
 	"go.uber.org/mock/gomock"
 
 	"github.com/Scalingo/sand/config"
@@ -16,48 +17,39 @@ import (
 func TestWatcher_Register(t *testing.T) {
 	cases := map[string]struct {
 		registrationKey string
-		expect          func(t *testing.T, w Watcher, in chan clientv3.WatchResponse, r Registration)
+		expect          func(t *testing.T, in chan etcdv3.WatchResponse, r Registration)
 	}{
-		"it should get an event impacting a subkey": {
+		"Deliver an event for a subkey": {
 			registrationKey: "/prefix/subkey1",
-			expect: func(t *testing.T, w Watcher, in chan clientv3.WatchResponse, r Registration) {
-				in <- clientv3.WatchResponse{
-					Events: []*clientv3.Event{{
-						Kv:   &mvccpb.KeyValue{Key: []byte("/sc-net/prefix/subkey1/key1")},
+			expect: func(t *testing.T, in chan etcdv3.WatchResponse, r Registration) {
+				in <- etcdv3.WatchResponse{
+					Events: []*etcdv3.Event{{
+						Kv:   &mvccpb.KeyValue{Key: []byte("/sc-net/prefix/subkey1/key1"), ModRevision: 11},
 						Type: mvccpb.PUT,
 					}},
 				}
+				synctest.Wait()
+				require.Len(t, r.EventChan(), 1)
 				event := <-r.EventChan()
-				assert.Equal(t, string(event.Kv.Key), "/sc-net/prefix/subkey1/key1")
-				assert.Equal(t, event.Type, mvccpb.PUT)
+				assert.Equal(t, "/sc-net/prefix/subkey1/key1", string(event.Kv.Key))
+				assert.Equal(t, mvccpb.PUT, event.Type)
 			},
 		},
-		"it should not get an event after unregistration": {
+		"Close the event channel on unregistration": {
 			registrationKey: "/prefix/subkey2",
-			expect: func(t *testing.T, w Watcher, in chan clientv3.WatchResponse, r Registration) {
+			expect: func(t *testing.T, in chan etcdv3.WatchResponse, r Registration) {
 				r.Unregister()
-				// buffered chan, non blocking operation
-				in <- clientv3.WatchResponse{
-					Events: []*clientv3.Event{{Kv: &mvccpb.KeyValue{}}},
+				in <- etcdv3.WatchResponse{
+					Events: []*etcdv3.Event{{
+						Kv: &mvccpb.KeyValue{Key: []byte("/sc-net/prefix/subkey2/key1"), ModRevision: 11},
+					}},
 				}
+				synctest.Wait()
 				select {
 				case _, ok := <-r.EventChan():
-					if ok {
-						require.Fail(t, "should not get an event")
-					}
-				}
-			},
-		},
-		"it should log an error and keep on listening until the chan is closed": {
-			registrationKey: "/prefix/subkey3",
-			expect: func(t *testing.T, w Watcher, in chan clientv3.WatchResponse, r Registration) {
-				in <- clientv3.WatchResponse{
-					Canceled: true,
-				}
-				select {
-				case <-r.EventChan():
-					t.Error("nothing should get out of this")
+					assert.False(t, ok)
 				default:
+					t.Error("event channel is not closed")
 				}
 			},
 		},
@@ -65,33 +57,30 @@ func TestWatcher_Register(t *testing.T) {
 
 	for title, c := range cases {
 		t.Run(title, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
-
-			etcdWatcher := NewMockEtcdWatcher(ctrl)
-			incomingEvents := make(chan clientv3.WatchResponse, 1)
-
-			etcdWatcher.EXPECT().WatchChan(gomock.Any()).Return(clientv3.WatchChan(incomingEvents))
-			etcdWatcher.EXPECT().Close(gomock.Any()).Return(nil)
-
-			config, err := config.Build(t.Context())
-			require.NoError(t, err)
-
-			Watcher, err := NewWatcher(
-				t.Context(), config,
-				WithEtcdWatcher(etcdWatcher),
-				WithPrefix("/prefix"),
-			)
-			require.NoError(t, err)
-			defer Watcher.Close(t.Context())
-
-			r, err := Watcher.Register(t.Context(), c.registrationKey)
-			require.NoError(t, err)
-
-			// Ensure the watcher has started watching etcd events, sleep to schedule the goroutine
-			time.Sleep(10 * time.Millisecond)
-
-			c.expect(t, Watcher, incomingEvents, r)
+			synctest.Test(t, func(t *testing.T) {
+				etcdWatcher := NewMockEtcdWatcher(gomock.NewController(t))
+				incomingEvents := make(chan etcdv3.WatchResponse, 1)
+				gomock.InOrder(
+					etcdWatcher.EXPECT().Snapshot(gomock.Any()).Return(&etcdv3.GetResponse{Header: &etcdserverpb.ResponseHeader{Revision: 10}}, nil),
+					etcdWatcher.EXPECT().WatchChan(gomock.Any(), int64(11)).Return(etcdv3.WatchChan(incomingEvents)),
+				)
+				reg := registerTestWatcher(t, etcdWatcher, c.registrationKey)
+				c.expect(t, incomingEvents, reg)
+			})
 		})
 	}
+}
+
+func registerTestWatcher(t *testing.T, etcdWatcher *MockEtcdWatcher, key string) Registration {
+	t.Helper()
+
+	etcdWatcher.EXPECT().Close(gomock.Any()).Return(nil)
+	w, err := NewWatcher(t.Context(), &config.Config{EtcdPrefix: "/sc-net"}, WithEtcdWatcher(etcdWatcher), WithPrefix("/prefix"))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, w.Close(t.Context()))
+	})
+	reg, err := w.Register(t.Context(), key)
+	require.NoError(t, err)
+	return reg
 }

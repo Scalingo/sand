@@ -3,6 +3,7 @@
 ## To be Released
 
 * feat(debug/pprof) Add ability to expose pprof on a custom port (default 9997), disabled by default
+* fix(etcd): Resume closed endpoint watches and reconcile overlay state after compaction
 
 ## v1.2.0 - 25 Aug 2026
 

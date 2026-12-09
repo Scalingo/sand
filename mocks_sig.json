@@ -9,7 +9,7 @@
   "network/netmanager.NetManager": "d2 0d b9 f1 ec 34 14 58 fb 6c 1f a2 79 85 48 99 16 0b 03 07",
   "network/overlay.NetworkEndpointListener": "95 e1 50 d5 a1 6c e3 4a 43 bc 64 45 c0 fb 49 48 54 e6 fe 2c",
   "network/overlay.Registrar": "ff f3 66 a8 f5 75 86 77 17 6c 5e 42 85 15 51 e3 b5 63 cc d8",
-  "store.EtcdWatcher": "66 f7 2c a8 a6 53 d5 d3 ba 8e 77 95 ad 79 95 65 b9 3a e8 56",
-  "store.Registration": "d7 f7 41 c6 89 ed e3 cb b1 ef fa 95 9b e5 f1 7f 34 4e 7a 11",
+  "store.EtcdWatcher": "bf 4e 3b ce 05 e5 bc 4d 23 e8 a8 a4 22 86 f3 42 35 3b 25 a7",
+  "store.Registration": "1b e8 f3 9c bc d3 54 e7 5f c1 32 f1 a6 a2 d1 f8 87 6d 6d 40",
   "store.Store": "33 b6 96 58 0a 16 59 d0 a6 ff 66 32 74 d1 22 3a c2 10 80 1a"
 }

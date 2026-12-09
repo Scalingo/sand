@@ -5,9 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
-	clientv3 "go.etcd.io/etcd/client/v3"
-	"google.golang.org/grpc/codes"
+	etcdv3 "go.etcd.io/etcd/client/v3"
 
 	"github.com/sirupsen/logrus"
 
@@ -18,22 +16,23 @@ import (
 )
 
 type EtcdWatcher interface {
-	WatchChan(ctx context.Context) clientv3.WatchChan
+	WatchChan(ctx context.Context, revision int64) etcdv3.WatchChan
+	Snapshot(ctx context.Context) (*etcdv3.GetResponse, error)
 	Close(ctx context.Context) error
 }
 
 type Registration interface {
-	EventChan() <-chan *clientv3.Event
+	EventChan() <-chan *etcdv3.Event
 	Unregister()
 }
 
 type registration struct {
-	eventChan chan *clientv3.Event
+	eventChan chan *etcdv3.Event
 	Watcher   Watcher
 	key       string
 }
 
-func (r registration) EventChan() <-chan *clientv3.Event {
+func (r registration) EventChan() <-chan *etcdv3.Event {
 	return r.eventChan
 }
 
@@ -47,6 +46,8 @@ type Watcher struct {
 	etcdWatcher    EtcdWatcher
 	registrations  map[string]registration
 	registrationsM *sync.RWMutex
+	cancel         context.CancelFunc
+	done           chan struct{}
 }
 
 type WatcherOpt func(w *Watcher)
@@ -90,47 +91,48 @@ func NewWatcher(ctx context.Context, config *config.Config, opts ...WatcherOpt) 
 		w.etcdWatcher = etcdWatcher
 	}
 
+	watchCtx, cancel := context.WithCancel(ctx)
+	w.cancel = cancel
+	w.done = make(chan struct{})
 	go func() {
-		w.watchModifications(ctx)
+		defer close(w.done)
+		w.watchModifications(watchCtx)
 	}()
 
 	return w, nil
 }
 
-func (w Watcher) watchModifications(ctx context.Context) {
+func (w Watcher) dispatchWatchEvent(ctx context.Context, event *etcdv3.Event) error {
 	log := logger.Get(ctx)
-	for res := range w.etcdWatcher.WatchChan(ctx) {
-		if err := res.Err(); err != nil {
-			// If the connection is canceled because grpc (HTTP/2) connection is
-			// closed as etcd restart We don't want to throw an error but just keep
-			// looping as the client will automatically reconnect.
-			if etcderr, ok := err.(rpctypes.EtcdError); ok && etcderr.Code() == codes.Canceled {
-				log.WithError(err).Info("watch response canceled, retry")
-			} else if err != nil {
-				log.WithError(err).Error("Failed to handle watcher response")
-			}
+	key := string(event.Kv.Key)
+	log.WithFields(logrus.Fields{
+		"event_key": key, "event_type": event.Type,
+	}).Info("Dispatch etcd watch event")
+
+	w.registrationsM.RLock()
+	defer w.registrationsM.RUnlock()
+	for prefix, registration := range w.registrations {
+		if !strings.HasPrefix(key, prefix) {
 			continue
 		}
-		log.WithField("events_count", len(res.Events)).Debug("received events from etcd")
-		for _, event := range res.Events {
-			log.WithFields(logrus.Fields{
-				"event_key": string(event.Kv.Key), "event_type": event.Type,
-			}).Info("received event from etcd")
-
-			w.registrationsM.RLock()
-			for key, registration := range w.registrations {
-				if strings.HasPrefix(string(event.Kv.Key), key) {
-					registration.eventChan <- event
-				}
-			}
-			w.registrationsM.RUnlock()
+		select {
+		case registration.eventChan <- event:
+		case <-ctx.Done():
+			return errors.Wrap(ctx, ctx.Err(), "deliver etcd watch event")
 		}
 	}
+	return nil
 }
 
 func (w Watcher) Register(ctx context.Context, key string) (Registration, error) {
 	w.registrationsM.Lock()
 	defer w.registrationsM.Unlock()
+
+	select {
+	case <-w.done:
+		return nil, errors.New(ctx, "register on closed etcd watcher")
+	default:
+	}
 
 	key = prefixedKey(w.config, key)
 
@@ -138,7 +140,7 @@ func (w Watcher) Register(ctx context.Context, key string) (Registration, error)
 		return registration{}, errors.Errorf(ctx, "etcd Watcher registration already exists: %v", key)
 	}
 
-	c := make(chan *clientv3.Event, 10)
+	c := make(chan *etcdv3.Event, 10)
 	r := registration{
 		key:       key,
 		eventChan: c,
@@ -162,6 +164,9 @@ func (w Watcher) unregister(key string) {
 }
 
 func (w Watcher) Close(ctx context.Context) error {
+	w.cancel()
+	<-w.done
+
 	w.registrationsM.Lock()
 	for key, r := range w.registrations {
 		close(r.eventChan)

@@ -122,9 +122,16 @@ func (l *listener) handleEvent(ctx context.Context, event *etcdv3.Event, nm netm
 
 	case mvccpb.DELETE:
 		var endpoint types.Endpoint
-		err := l.store.GetWithRevision(ctx, string(event.Kv.Key), event.Kv.ModRevision-1, false, &endpoint)
-		if err != nil {
-			return errors.Wrapf(ctx, err, "get endpoint %v", string(event.Kv.Key))
+		if event.PrevKv != nil {
+			err := json.Unmarshal(event.PrevKv.Value, &endpoint)
+			if err != nil {
+				return errors.Wrap(ctx, err, "decode previous endpoint")
+			}
+		} else {
+			err := l.store.GetWithRevision(ctx, string(event.Kv.Key), event.Kv.ModRevision-1, false, &endpoint)
+			if err != nil {
+				return errors.Wrapf(ctx, err, "get endpoint %v", string(event.Kv.Key))
+			}
 		}
 
 		log = log.WithFields(logrus.Fields{
@@ -135,7 +142,7 @@ func (l *listener) handleEvent(ctx context.Context, event *etcdv3.Event, nm netm
 		log.Info("etcd watch got deleted endpoint")
 		ctx = logger.ToCtx(ctx, log)
 
-		err = nm.RemoveEndpointNeigh(ctx, network, endpoint)
+		err := nm.RemoveEndpointNeigh(ctx, network, endpoint)
 		if err != nil {
 			log.WithError(err).Error("Failed to remove endpoint ARP/FDB neigh rules")
 		}
