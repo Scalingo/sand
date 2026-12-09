@@ -1,3 +1,9 @@
+// etcd watch recovery
+//
+//   Startup or compaction -> Snapshot at R -> Reconcile cache -> Watch from R + 1
+//   Other watch failure   -> Retry from the saved next revision
+//   Context canceled      -> Stop
+
 package store
 
 import (
@@ -17,11 +23,16 @@ const (
 	watchSnapshotTimeout = 5 * time.Second
 )
 
+// watchCursor holds the next revision to request and the last known values of
+// the watched keys. A zero revision means a snapshot is needed.
 type watchCursor struct {
 	nextRevision int64
 	values       map[string]*mvccpb.KeyValue
 }
 
+// watchModifications retries the watch until the context is canceled. It takes
+// a snapshot at startup or after compaction; other failures leave the cursor
+// intact so the watch can resume without rereading the prefix.
 func (w Watcher) watchModifications(ctx context.Context) {
 	log := logger.Get(ctx)
 	var cursor watchCursor
@@ -46,6 +57,9 @@ func (w Watcher) watchModifications(ctx context.Context) {
 	}
 }
 
+// watchFromRevision runs one watch attempt. If etcd has compacted the requested
+// revision, it clears the revision to force a fresh snapshot but keeps the
+// cached values so they can be compared with the snapshot.
 func (w Watcher) watchFromRevision(ctx context.Context, cursor *watchCursor) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -73,6 +87,8 @@ func (w Watcher) watchFromRevision(ctx context.Context, cursor *watchCursor) err
 	}
 }
 
+// dispatchWatchResponse forwards events to matching registrations before
+// updating the cached values and recording where to resume the watch.
 func (w Watcher) dispatchWatchResponse(ctx context.Context, cursor *watchCursor, response etcdv3.WatchResponse) error {
 	for _, event := range response.Events {
 		err := w.dispatchWatchEvent(ctx, event)
@@ -95,6 +111,10 @@ func (w Watcher) dispatchWatchResponse(ctx context.Context, cursor *watchCursor,
 	return nil
 }
 
+// refreshWatchSnapshot compares the cached values with a point-in-time read.
+// It sends DELETEs for removed or changed keys before sending PUTs for new or
+// changed keys, leaving unchanged keys alone. The next watch starts just after
+// the snapshot revision so it can pick up updates made after the read.
 func (w Watcher) refreshWatchSnapshot(ctx context.Context, cursor *watchCursor) error {
 	readCtx, cancel := context.WithTimeout(ctx, watchSnapshotTimeout)
 	snapshot, err := w.etcdWatcher.Snapshot(readCtx)
