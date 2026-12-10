@@ -25,7 +25,6 @@ require (
 	go.etcd.io/etcd/client/v3 v3.7.4
 	go.uber.org/mock v0.6.0
 	golang.org/x/sys v0.50.0
-	google.golang.org/grpc v1.85.0
 	gopkg.in/errgo.v1 v1.0.1
 )
 
@@ -65,6 +64,7 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261104224025-d1e00e9f33ab // indirect
+	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/mgo.v2 v2.0.0-20190816093944-a6b53ec6cb22 // indirect
 )

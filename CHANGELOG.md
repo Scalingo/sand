@@ -2,6 +2,10 @@
 
 ## To be Released
 
+## v1.3.1 - 10 Dec 2026
+
+* logging(etcd/watcher) Do not log a line for each event received from the watch channel, only those from local network registration are meaningful
+
 ## v1.3.0 - 09 Dec 2026
 
 * feat(debug/pprof) Add ability to expose pprof on a custom port (default 9997), disabled by default
