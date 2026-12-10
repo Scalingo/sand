@@ -1,4 +1,4 @@
-# SAND Network Daemon v1.3.0
+# SAND Network Daemon v1.3.1
 
 SAND is simple API designed to create overlay networks based on
 **[VXLAN](https://en.wikipedia.org/wiki/Virtual_Extensible_LAN)** in an infrastructure, basing its

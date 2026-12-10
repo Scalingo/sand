@@ -12,7 +12,7 @@ import (
 	"github.com/Scalingo/go-utils/errors/v3"
 )
 
-var Version = "v1.3.0"
+var Version = "v1.3.1"
 
 type Config struct {
 	RollbarToken string

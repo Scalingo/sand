@@ -103,11 +103,12 @@ func NewWatcher(ctx context.Context, config *config.Config, opts ...WatcherOpt) 
 }
 
 func (w Watcher) dispatchWatchEvent(ctx context.Context, event *etcdv3.Event) error {
-	log := logger.Get(ctx)
 	key := string(event.Kv.Key)
-	log.WithFields(logrus.Fields{
-		"event_key": key, "event_type": event.Type,
-	}).Info("Dispatch etcd watch event")
+	log := logger.Get(ctx).WithFields(logrus.Fields{
+		"event_key":  key,
+		"event_type": event.Type,
+	})
+	log.Debug("Dispatch etcd watch event")
 
 	w.registrationsM.RLock()
 	defer w.registrationsM.RUnlock()
@@ -117,6 +118,7 @@ func (w Watcher) dispatchWatchEvent(ctx context.Context, event *etcdv3.Event) er
 		}
 		select {
 		case registration.eventChan <- event:
+			log.WithField("registration_prefix", prefix).Info("Deliver etcd watch event")
 		case <-ctx.Done():
 			return errors.Wrap(ctx, ctx.Err(), "deliver etcd watch event")
 		}
